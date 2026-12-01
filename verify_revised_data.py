@@ -1,4 +1,4 @@
-"""Check query coverage on accepted CSVs (not a replacement for Tasks 5 or 6)."""
+"""check query coverage; this does not replace tasks 5 or 6."""
 import csv
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta

@@ -1,7 +1,5 @@
 #!/usr/bin/env python3
-"""Reproducible four-continent SOEN 363 synthetic source generator.
-All names/identifiers are fictitious. Do not use for clinical decisions.
-"""
+"""generate reproducible fictional hospital data for education, not clinical use."""
 import csv, io, json, random, re, shutil, hashlib
 from pathlib import Path
 from datetime import date, datetime, timedelta
@@ -45,7 +43,7 @@ FK={
  'discharge_records':{'admission_id':'admissions','patient_id':'patients','physician_id':'physicians','primary_icd9_code':'icd9_dictionary'},
  'discharge_summaries':{'discharge_record_id':'discharge_records','admission_id':'admissions','physician_id':'physicians'},
 }
-# Curated historical ICD-9-CM diagnosis codes; reference is 2015 CMS V32 code titles.
+# use curated icd-9-cm titles from the 2015 cms v32.
 ICD9=[
  ('038.9','Unspecified septicemia','Infectious and parasitic diseases'),
  ('250.00','Diabetes mellitus without mention of complication, type II or unspecified type, not stated as uncontrolled','Endocrine and metabolic'),
@@ -90,9 +88,9 @@ UNITS=['ED','General Ward','ICU','Surgical Ward','Recovery']
 GEN=['Female','Male','Other']; LIFE=['Alive','Deceased']
 issues=[]; audit=[]; all_raw={}; all_clean={}; rejects=[]; transforms=Counter()
 
-# Explicitly model the ERD supertype/subtype structure in one row per entity instance:
-# diagnosis_type Primary/Secondary; diagnostic examination types BloodTest/CT/electrodiagram.
-# Radiology examinations are distinct records, not duplicated supertype rows.
+# keep one row per diagnosis subtype; radiology exams remain separate records.
+
+
 
 def by_id(i,n):return RNG.randint(1,n)
 def dstr(d):return d.isoformat() if d else None
@@ -120,7 +118,7 @@ def hospital_rows(src):
    telephone_number=f'TEST-{src}-{i:05d}',address=f'{i} {RNG.choice(STREET)}, {c["city"]}, {c["country"]}',
    emergency_contact_info=f'TEST-CONTACT-{src}-{i:05d}' if i%5 else None,
    nurse_id=by_id(i,45),physician_id=by_id(i,55))
- # All 1000 patients have an initial visit; 350 experience a repeat admission.
+# all 1000 patients have an initial visit; 350 experience a repeat admission.
  admission_patient_ids=list(range(1,1001))+[RNG.randint(1,1000) for _ in range(350)]
  for i,pid in enumerate(admission_patient_ids,1):
   admission=randdate(date(2024,1,1),date(2025,6,30)) if i<=1000 else randdate(date(2025,8,1),date(2026,10,29))
@@ -144,7 +142,7 @@ def hospital_rows(src):
  for i in range(1,1451):
   aid=i if i<=1350 else i-1350
   a=adm[aid]; ad=date.fromisoformat(a['admission_date']); ext=date.fromisoformat(a['discharge_date'])
-  # Every admission gets at least one stay; 100 have a second transfer.
+# every admission gets at least one stay; 100 have a second transfer.
   if i>1350:ad=ad
   ed=ad if i<=100 else ext
   uid=by_id(i,12);u=out['hospital_units'][uid-1]
@@ -152,7 +150,7 @@ def hospital_rows(src):
    room=f'R{RNG.randint(100,499)}',bed_number=RNG.randint(1,4),entry_date=dstr(ad),entry_time='14:30' if i>1350 else '09:00',
    exit_date=dstr(ed),exit_time='14:00' if i<=100 else '20:00',transfer_reason='Specialist review' if i>1350 else None,
    responsible_physician_id=a['physician_id'])
- # Exactly one primary diagnosis per admission; remaining 650 are secondary.
+# exactly one primary diagnosis per admission; remaining 650 are secondary.
  def code_for(aid,j=0):return ICD9[(aid*7+j*11)%len(ICD9)][0]
  for i in range(1,2001):
   aid=i if i<=1350 else ((i-1351)%1350)+1
@@ -183,7 +181,7 @@ def hospital_rows(src):
    result_value=round(RNG.uniform(3,11),2),result_unit='reference-unit')
  for i in range(1,191):
   order=out['diagnostic_orders'][80+(i-1)%80]
-  # Diverse admissions with linkage to a real order and within admission dates.
+# diverse admissions with linkage to a real order and within admission dates.
   aid=order['admission_id'];a=adm[aid];ed=date.fromisoformat(a['admission_date'])+timedelta(days=1)
   rid=by_id(i,18)
   put('radiology_examinations',radiology_examination_id=i,diagnostic_order_id=order['diagnostic_order_id'],
@@ -197,7 +195,7 @@ def hospital_rows(src):
    radiologist_id=x['reviewed_by_radiologist_id'],report_date=x['examination_date'],report_time='17:00',
    findings='Synthetic imaging observations',interpretations='No urgent abnormality identified',
    clinical_conclusion='Consider clinical correlation')
- # Make >= 60 encounters have both surgery and radiology on same date (query coverage).
+# make >= 60 encounters have both surgery and radiology on same date (query coverage).
  matching=list(dict.fromkeys(x['admission_id'] for x in out['radiology_examinations']))
  assert len(matching)>65
  surg_aids=matching[:70]+RNG.sample(range(1,1351),110)
@@ -276,7 +274,7 @@ def mark_issue(src,table,issue,field,row,action,detail):
                'field':key_for(field,src) if field else '', 'action':action,'detail':detail})
 
 def introduce_issues(src,tables):
- # Disjoint row sets by entity where possible. Controlled modifications are intentionally raw-only.
+# disjoint row sets by entity where possible. controlled modifications are intentionally raw-only.
  conf=CONFIG[src];blank=conf['missing']
  def mutate(tab,indices,field,issue,value,action,detail):
   key=key_for(field,src)
@@ -298,7 +296,7 @@ def introduce_issues(src,tables):
  # 12 invalid or ambiguous dates => reject those leaf events
  mutate('clinical_notes',range(20,26),'note_date','invalid_date','2026-02-30','reject','Impossible calendar day')
  mutate('clinical_notes',range(26,32),'note_date','ambiguous_date','03/04/25','reject','Day/month interpretation ambiguous in this feed')
- # 14 invalid measurement readings => set nullable value to NULL during cleaning
+# 14 invalid measurement readings => set nullable value to null during cleaning
  mutate('assessments',range(0,14),'body_temperature','invalid_numeric',lambda r:999 if src!='D' else -200,
         'set_null','Physiologically impossible synthetic temperature; keep assessment and null measurement')
  # 12 broken references => reject dependent leaf records
@@ -377,7 +375,7 @@ def clean_value(field,x,src):
  return x
 
 def verify_and_clean():
- # Decode the *written raw source files*, not in-memory generation data.
+# decode the *written raw source files*, not in-memory generation data.
  source_decoded={}
  for src,c in CONFIG.items():
   folder=next(x for x in RAW.glob('Source_'+src+'_*') if x.is_dir())
@@ -394,7 +392,7 @@ def verify_and_clean():
   for tab,rows in docs.items():
    inv=inv_by_tab[tab];decoded[tab]=[{inv[k]:clean_value(inv[k],v,src) for k,v in row.items()} for row in rows]
   source_decoded[src]=decoded
- # Parent keys for FK check: separate from child errors intentionally.
+# parent keys for fk check: separate from child errors intentionally.
  available={src:{tab:{r[KEYS[tab]] for r in t[tab] if r[KEYS[tab]] is not None} for tab in ORDER} for src,t in source_decoded.items()}
  cleaned=defaultdict(list); seen={tab:set() for tab in ORDER}
  for src,tables in source_decoded.items():
@@ -411,7 +409,7 @@ def verify_and_clean():
     else:
      for f,parent in FK.get(tab,{}).items():
       val=r.get(f)
-      # Optional secondary ICD-9 and nullable links are explicitly allowed.
+# optional secondary icd-9 and nullable links are explicitly allowed.
       if val is not None and val not in available[src][parent]:
        reason='broken_reference';break
     if reason is None and tab in ('surgical_procedures','clinical_notes'):
@@ -424,7 +422,7 @@ def verify_and_clean():
      continue
     seen[tab].add(composite)
     item=dict(r)
-    # use globally unique IDs for hospital-local keys; ICD-9 remains globally shared string.
+# use globally unique ids for hospital-local keys; icd-9 remains globally shared string.
     for f,parent in FK.get(tab,{}).items():
      if item.get(f) is not None and parent!='icd9_dictionary':item[f]=f'{src}:{item[f]}'
     if tab!='icd9_dictionary':item[pk]=f'{src}:{lid}'
@@ -438,7 +436,7 @@ def verify_and_clean():
       else:item['body_temperature']=temp
      item['temperature_unit']='C'
     cleaned[tab].append(item)
- # Global FK integrity of accepted rows: all references must exist in clean set.
+# global fk integrity of accepted rows: all references must exist in clean set.
  for tab,rows in cleaned.items():
   for field,parent in FK.get(tab,{}).items():
    allowed={v[KEYS[parent]] for v in cleaned[parent]}
@@ -479,7 +477,7 @@ def main():
  csv_write(DOCS/'record_counts_by_source_entity.csv',counts)
  csv_write(DOCS/'injected_quality_issues.csv',issues)
  csv_write(DOCS/'rejected_or_deduplicated_rows.csv',rejects)
- # Explicit schema fields including Phase1-to-source relationship (no attributes counted as rows)
+# explicit schema fields including phase1-to-source relationship (no attributes counted as rows)
  dict_rows=[]
  for tab in ORDER:
   for f in all_raw['A'][tab][0]:
@@ -515,7 +513,7 @@ def main():
  assert raw_sum==clean_sum+len(rejects)
  assert reasons['deduplicated']==96 and reasons['shared_reference_dictionary']==72
  assert all(len(clean[t])>0 for t in ORDER)
- # verify Phase 1 query cases in clean outputs
+# verify phase 1 query cases in clean outputs
  diag=clean['diagnoses'];admissions={x['admission_id']:x for x in clean['admissions']}
  dic=defaultdict(set)
  for x in diag:dic[x['admission_id']].add(x['icd9_code'])
@@ -532,7 +530,7 @@ def main():
  assert min(multi_dx,multi_notes,same_day,primary_deceased)>0
  (DOCS/'validation_report.json').write_text(json.dumps(validation,indent=2,ensure_ascii=False),encoding='utf-8')
  (DOCS/'README.md').write_text(make_readme(validation,reasons),encoding='utf-8')
- # Keep exact unchanged ER diagram for comparison only, not treated as raw source.
+# keep exact unchanged er diagram for comparison only, not treated as raw source.
  ref=ROOT/'reference';ref.mkdir(exist_ok=True)
  src_path=Path('/mnt/data/ERdiagram.drawio')
  if src_path.exists():shutil.copyfile(src_path,ref/'ERdiagram.drawio')

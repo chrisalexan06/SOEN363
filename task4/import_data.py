@@ -5,11 +5,11 @@ import pandas as pd
 from dotenv import load_dotenv
 from supabase import Client, create_client
 
-# load Supabase credentials from the environment file and create the client.
+
 load_dotenv()
 supabase: Client = create_client(os.getenv("SUPABASE_URL"), os.getenv("SUPABASE_KEY"))
 
-# locate the CSV exports and set the maximum number of rows per request.
+
 DATA_DIR = Path(__file__).resolve().parent.parent / "task3_output"
 BATCH_SIZE = 500
 
@@ -48,7 +48,7 @@ def admission_batches(records, batch_size):
         yield batch
         inserted.update(batch_ids)
 
-# insert parent tables before dependent tables to satisfy foreign keys.
+# insert parent tables first to satisfy foreign keys.
 TABLES_IN_INSERT_ORDER = [
     "source_system",
     "icd9_dictionary",
@@ -84,18 +84,18 @@ TABLES_IN_INSERT_ORDER = [
     "prescribed_meds",
 ]
 
-# check all required CSVs up front to avoid a partial import from missing files.
+# check required csv files first to avoid partial imports.
 missing_files = [
     table_name
     for table_name in TABLES_IN_INSERT_ORDER
-    if not (DATA_DIR / f"{table_name}.csv").is_file() # if not in directory, not there
+    if not (DATA_DIR / f"{table_name}.csv").is_file()
 ]
 if missing_files:
     raise FileNotFoundError(
-        f"Missing CSV files in {DATA_DIR}: {', '.join(missing_files)}" # error if missing
+        f"Missing CSV files in {DATA_DIR}: {', '.join(missing_files)}"
     )
 
-# convert each CSV into records, replacing empty values with nulls, according to the Supabase documentation for importing 
+# convert empty csv cells to nulls for the database.
 for table_name in TABLES_IN_INSERT_ORDER:
     csv_path = DATA_DIR / f"{table_name}.csv"
     df = pd.read_csv(csv_path)
@@ -112,7 +112,7 @@ for table_name in TABLES_IN_INSERT_ORDER:
     df = df.where(pd.notna(df), None)
     records = df.to_dict(orient="records")
 
-# insert each table in batches and have check if it works
+
     if table_name == "admission":
         batches = admission_batches(records, BATCH_SIZE)
     else:

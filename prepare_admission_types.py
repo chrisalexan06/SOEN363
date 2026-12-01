@@ -1,7 +1,4 @@
-"""Generate a revised, entirely fictional educational dataset from preserved raw inputs.
-The revision plan explicitly defines synthetic attributes and scenarios; no clinical facts
-are inferred or fabricated by the Task 2 cleaner. Run before Tasks 1 and 2.
-"""
+"""generate revised fictional data before tasks 1 and 2."""
 import csv
 import json
 import random

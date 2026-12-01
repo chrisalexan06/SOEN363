@@ -9,7 +9,7 @@ INPUT = BASE / 'task2_output' / 'cleaned'
 OUTPUT = BASE / 'task3_output'
 SCHEMA = BASE / 'task2_output' / 'integrated_schema.sql'
 SOURCES = 'ABCD'
-# Source entity -> (target table, source primary key, target primary key)
+# source entity -> (target table, source primary key, target primary key)
 ENTITIES = {
     'physicians': ('physician','physician_id','physician_id'),
     'nurses': ('nurse','nurse_id','nurse_id'),
@@ -168,7 +168,7 @@ def main():
                             junction('discharge_record_secondary_diagnosis',discharge_record_id=global_id,secondary_diagnosis_id=matches[0])
                     m=med(raw['prescribed_medication'])
                     if m is not None: junction('prescribed_meds',prescribed_id=len(out['prescribed_meds'])+1,med_id=m,prescribed_to_id=global_id,patient_id=ref('patients',s,raw['patient_id']))
-    # Validate relationships and unique keys using the actual SQL declarations.
+# validate relationships and unique keys using the actual sql declarations.
     sql=SCHEMA.read_text(encoding='utf-8-sig')
     indexed={}
     def values(table,cols):
